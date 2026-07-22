@@ -1,0 +1,16 @@
+export const initialInventory = [
+  { id: '1', name: '1 KG Dalia', category: 'Grains', stock: 35, unit: 'Bags', lastUpdated: new Date().toISOString(), supplier: 'Initial Stock', status: 'Healthy Stock', purchaseHistory: [] },
+  { id: '2', name: '500 Gram Dalia', category: 'Grains', stock: 18, unit: 'Bags', lastUpdated: new Date().toISOString(), supplier: 'Initial Stock', status: 'Medium Stock', purchaseHistory: [] },
+  { id: '3', name: 'Sooji 500 Gram', category: 'Flour', stock: 27, unit: 'Bags', lastUpdated: new Date().toISOString(), supplier: 'Initial Stock', status: 'Healthy Stock', purchaseHistory: [] },
+  { id: '4', name: 'Salad Masala 1Kg', category: 'Masala', stock: 5, unit: 'Kg', lastUpdated: new Date().toISOString(), supplier: 'Initial Stock', status: 'Low Stock', purchaseHistory: [] },
+  { id: '5', name: 'Mirchi Kutti 500g', category: 'Masala', stock: 8, unit: 'Kg', lastUpdated: new Date().toISOString(), supplier: 'Initial Stock', status: 'Low Stock', purchaseHistory: [] },
+  { id: '6', name: 'Jaljeera Masala', category: 'Masala', stock: 15, unit: 'Kg', lastUpdated: new Date().toISOString(), supplier: 'Initial Stock', status: 'Medium Stock', purchaseHistory: [] },
+  { id: '7', name: 'Pudina Powder', category: 'Masala', stock: 20, unit: 'Kg', lastUpdated: new Date().toISOString(), supplier: 'Initial Stock', status: 'Medium Stock', purchaseHistory: [] },
+  { id: '8', name: 'Garam Masala', category: 'Masala', stock: 10, unit: 'Kg', lastUpdated: new Date().toISOString(), supplier: 'Initial Stock', status: 'Medium Stock', purchaseHistory: [] },
+  { id: '9', name: 'Biryani Masala', category: 'Masala', stock: 12, unit: 'Kg', lastUpdated: new Date().toISOString(), supplier: 'Initial Stock', status: 'Medium Stock', purchaseHistory: [] },
+  { id: '10', name: 'Pasta Fusili', category: 'Pasta', stock: 30, unit: 'Packs', lastUpdated: new Date().toISOString(), supplier: 'Initial Stock', status: 'Healthy Stock', purchaseHistory: [] },
+  { id: '11', name: 'Penni Pasta', category: 'Pasta', stock: 25, unit: 'Packs', lastUpdated: new Date().toISOString(), supplier: 'Initial Stock', status: 'Healthy Stock', purchaseHistory: [] },
+  { id: '12', name: 'Macaroni', category: 'Pasta', stock: 22, unit: 'Packs', lastUpdated: new Date().toISOString(), supplier: 'Initial Stock', status: 'Healthy Stock', purchaseHistory: [] },
+  { id: '13', name: 'Fena Powder', category: 'Cleaning', stock: 10, unit: 'PCS', lastUpdated: new Date().toISOString(), supplier: 'Initial Stock', status: 'Medium Stock', purchaseHistory: [] },
+  { id: '14', name: 'Fena Maha Bar', category: 'Cleaning', stock: 120, unit: 'PCS', lastUpdated: new Date().toISOString(), supplier: 'Initial Stock', status: 'Healthy Stock', purchaseHistory: [] },
+];
