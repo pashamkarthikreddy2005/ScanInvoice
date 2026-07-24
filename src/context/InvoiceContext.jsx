@@ -9,7 +9,9 @@ export const InvoiceProvider = ({ children }) => {
   const [auditLogs, setAuditLogs] = useState([]);
   const [timeline, setTimeline] = useState([]);
   const { addNotification } = useUI();
-  const { revertInventoryChanges } = useInventory();
+  
+  const inventoryContext = useInventory();
+  const revertInventoryChanges = inventoryContext?.revertInventoryChanges;
 
   const resetInvoices = () => {
     setInvoiceHistory([]);
@@ -64,8 +66,10 @@ export const InvoiceProvider = ({ children }) => {
 
     if (!targetInvoice) return false;
 
-    // Revert inventory stock
-    revertInventoryChanges(targetInvoice.items, targetInvoice.scanType || 'purchase');
+    // Revert inventory stock if inventory context is available
+    if (revertInventoryChanges) {
+      revertInventoryChanges(targetInvoice.items, targetInvoice.scanType || 'purchase');
+    }
 
     // Remove from invoice history
     setInvoiceHistory(prev => prev.filter(inv => inv.id !== targetInvoice.id));

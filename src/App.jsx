@@ -4,7 +4,6 @@ import { InventoryProvider } from './context/InventoryContext';
 import { InvoiceProvider } from './context/InvoiceContext';
 import { MainLayout } from './components/layout/MainLayout';
 
-// Lazy loading pages can be done, but for now we import normally to quickly scaffold
 import Dashboard from './pages/Dashboard';
 import Inventory from './pages/Inventory';
 import ScanInvoice from './pages/ScanInvoice';
@@ -16,8 +15,8 @@ import Settings from './pages/Settings';
 function App() {
   return (
     <UIProvider>
-      <InvoiceProvider>
-        <InventoryProvider>
+      <InventoryProvider>
+        <InvoiceProvider>
           <Router>
             <MainLayout>
               <Routes>
@@ -31,8 +30,8 @@ function App() {
               </Routes>
             </MainLayout>
           </Router>
-        </InventoryProvider>
-      </InvoiceProvider>
+        </InvoiceProvider>
+      </InventoryProvider>
     </UIProvider>
   );
 }
