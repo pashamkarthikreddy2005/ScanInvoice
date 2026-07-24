@@ -146,8 +146,8 @@ export default function ScanInvoice() {
       {/* Header & Undo Toolbar */}
       <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 mb-4">
         <div>
-          <h1 className="text-3xl font-bold text-gray-900">Scan GST Invoice</h1>
-          <p className="text-gray-500 mt-1">Upload a Purchase or Sales invoice to automatically update live stock & prices.</p>
+          <h1 className="text-2xl sm:text-3xl font-bold text-gray-900">Scan GST Invoice</h1>
+          <p className="text-gray-500 mt-1 text-xs sm:text-sm">Upload a Purchase or Sales invoice to automatically update live stock & prices.</p>
         </div>
 
         {lastInvoice && (
@@ -162,29 +162,29 @@ export default function ScanInvoice() {
         )}
       </div>
 
-      {/* Mode Switcher: Buy vs Sell */}
-      <div className="bg-gray-100/80 p-1.5 rounded-2xl flex border border-gray-200/80 max-w-md mx-auto mb-6">
+      {/* Responsive Grid Mode Switcher: Buy vs Sell */}
+      <div className="grid grid-cols-2 p-1.5 rounded-2xl bg-gray-100/90 border border-gray-200/80 w-full max-w-md mx-auto mb-6 gap-1.5">
         <button
           onClick={() => handleModeSwitch('purchase')}
-          className={`flex-1 flex items-center justify-center gap-2 py-3 rounded-xl font-bold text-sm transition-all ${
+          className={`flex items-center justify-center gap-1.5 sm:gap-2 px-3 py-2.5 sm:py-3 rounded-xl font-bold text-xs sm:text-sm transition-all whitespace-nowrap ${
             scanType === 'purchase'
               ? 'bg-emerald-600 text-white shadow-md'
               : 'text-gray-600 hover:text-gray-900'
           }`}
         >
-          <ShoppingCart size={18} />
-          Purchase (Buy - Add Stock)
+          <ShoppingCart size={16} className="shrink-0" />
+          <span>Purchase <span className="hidden sm:inline">(Buy - Add Stock)</span><span className="sm:hidden">(Buy)</span></span>
         </button>
         <button
           onClick={() => handleModeSwitch('sales')}
-          className={`flex-1 flex items-center justify-center gap-2 py-3 rounded-xl font-bold text-sm transition-all ${
+          className={`flex items-center justify-center gap-1.5 sm:gap-2 px-3 py-2.5 sm:py-3 rounded-xl font-bold text-xs sm:text-sm transition-all whitespace-nowrap ${
             scanType === 'sales'
               ? 'bg-blue-600 text-white shadow-md'
               : 'text-gray-600 hover:text-gray-900'
           }`}
         >
-          <Tag size={18} />
-          Sales (Sell - Deduct Stock)
+          <Tag size={16} className="shrink-0" />
+          <span>Sales <span className="hidden sm:inline">(Sell - Deduct Stock)</span><span className="sm:hidden">(Sell)</span></span>
         </button>
       </div>
 
@@ -197,7 +197,7 @@ export default function ScanInvoice() {
             exit={{ opacity: 0, scale: 0.95 }}
             onDrop={handleDrop}
             onDragOver={handleDragOver}
-            className={`border-2 border-dashed rounded-3xl p-12 text-center transition-all bg-white premium-shadow cursor-pointer group ${
+            className={`border-2 border-dashed rounded-3xl p-8 sm:p-12 text-center transition-all bg-white premium-shadow cursor-pointer group ${
               scanType === 'purchase'
                 ? 'border-emerald-300 hover:border-emerald-500 hover:bg-emerald-50/40'
                 : 'border-blue-300 hover:border-blue-500 hover:bg-blue-50/40'
@@ -212,22 +212,22 @@ export default function ScanInvoice() {
               accept="image/png, image/jpeg, application/pdf"
             />
             
-            <div className={`w-20 h-20 rounded-full flex items-center justify-center mx-auto mb-6 group-hover:scale-110 transition-transform duration-300 ${
+            <div className={`w-16 h-16 sm:w-20 sm:h-20 rounded-full flex items-center justify-center mx-auto mb-5 sm:mb-6 group-hover:scale-110 transition-transform duration-300 ${
               scanType === 'purchase' ? 'bg-emerald-100 text-emerald-600' : 'bg-blue-100 text-blue-600'
             }`}>
-              <UploadCloud size={36} />
+              <UploadCloud size={32} className="sm:w-9 sm:h-9" />
             </div>
 
-            <span className={`inline-block px-3 py-1 rounded-full text-xs font-extrabold uppercase tracking-wider mb-3 ${
+            <span className={`inline-block px-3 py-1 rounded-full text-[11px] sm:text-xs font-extrabold uppercase tracking-wider mb-3 ${
               scanType === 'purchase' ? 'bg-emerald-100 text-emerald-800' : 'bg-blue-100 text-blue-800'
             }`}>
               {scanType === 'purchase' ? '🛒 Purchase Mode: Stock Addition' : '🏷️ Sales Mode: Stock Deduction'}
             </span>
 
-            <h3 className="text-xl font-bold text-gray-900 mb-2">
+            <h3 className="text-lg sm:text-xl font-bold text-gray-900 mb-2">
               Upload {scanType === 'purchase' ? 'Purchase' : 'Sales'} GST Invoice
             </h3>
-            <p className="text-gray-500 mb-4 text-sm max-w-md mx-auto">
+            <p className="text-gray-500 mb-4 text-xs sm:text-sm max-w-md mx-auto">
               Click to browse or drop an invoice image
             </p>
 
