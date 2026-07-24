@@ -245,7 +245,7 @@ export default function ScanInvoice() {
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -20 }}
-            className="bg-white rounded-3xl p-12 text-center premium-shadow border border-gray-100 max-w-lg mx-auto relative overflow-hidden"
+            className="bg-white rounded-3xl p-8 sm:p-12 text-center premium-shadow border border-gray-100 max-w-lg mx-auto relative overflow-hidden"
           >
             <div className="absolute top-0 left-0 w-full h-1.5 bg-gray-100">
               <motion.div
@@ -260,7 +260,7 @@ export default function ScanInvoice() {
               <motion.div
                 animate={{ rotate: 360 }}
                 transition={{ repeat: Infinity, duration: 4, ease: "linear" }}
-                className={`w-24 h-24 rounded-full flex items-center justify-center mx-auto mb-8 border ${
+                className={`w-20 h-20 sm:w-24 sm:h-24 rounded-full flex items-center justify-center mx-auto mb-6 border ${
                   scanType === 'purchase'
                     ? 'bg-gradient-to-tr from-emerald-100 to-emerald-50 border-emerald-200 text-emerald-600'
                     : 'bg-gradient-to-tr from-blue-100 to-blue-50 border-blue-200 text-blue-600'
@@ -270,18 +270,19 @@ export default function ScanInvoice() {
               </motion.div>
             </div>
 
-            <h3 className="text-2xl font-bold text-gray-900 mb-2">
+            <h3 className="text-xl sm:text-2xl font-bold text-gray-900 mb-2">
               Analyzing {scanType === 'purchase' ? 'Purchase' : 'Sales'} Invoice...
             </h3>
 
-            <div className="h-8 mt-4 overflow-hidden relative">
-              <AnimatePresence mode="popLayout">
+            <div className="min-h-[3.5rem] mt-3 flex items-center justify-center relative px-2">
+              <AnimatePresence mode="wait">
                 <motion.p
                   key={stepIndex}
-                  initial={{ y: 20, opacity: 0 }}
+                  initial={{ y: 10, opacity: 0 }}
                   animate={{ y: 0, opacity: 1 }}
-                  exit={{ y: -20, opacity: 0 }}
-                  className={`font-semibold absolute w-full text-center ${
+                  exit={{ y: -10, opacity: 0 }}
+                  transition={{ duration: 0.3 }}
+                  className={`font-bold text-sm sm:text-base text-center leading-snug ${
                     scanType === 'purchase' ? 'text-emerald-600' : 'text-blue-600'
                   }`}
                 >

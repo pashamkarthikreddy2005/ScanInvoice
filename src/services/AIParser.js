@@ -26,15 +26,15 @@ export class AIParser {
 
     const promptText = `Extract the exact GST invoice details from this uploaded image using vision.
 CRITICAL EXTRACTION RULES:
-1. "supplier": Extract Supplier / Seller business name at the top (e.g. "B P Flour Mills Pvt. Ltd").
-2. "invoiceNumber": Extract Invoice No. (e.g. "10042").
-3. "invoiceDate": Extract Dated / Invoice Date (e.g. "23-Jun-26").
-4. "items": Extract every line item in the table:
-   - "productName": Description of Goods (e.g. "01 Kg Dalia", "500 Gram Dalia", "Sooji 500 Gram").
+1. "supplier": Extract Supplier / Seller / Business name printed at top of the invoice image.
+2. "invoiceNumber": Extract Invoice No / Bill No printed on the document.
+3. "invoiceDate": Extract Dated / Invoice Date printed on the document.
+4. "items": Extract every line item in the invoice table:
+   - "productName": Description of Goods / Item Name printed on line item.
    - "category": Infer category (e.g., Grains, Flour, Masala, Cleaning, General).
-   - "quantity": Extract the exact item count as a number (e.g., 8, 4, 2). Do not include text like "Bag".
+   - "quantity": Extract the exact item count as a number. Do not include text like "Bag".
    - "unit": Extract unit (e.g. Bag, Kg, PCS, Pack).
-   - "price": Extract the Rate INCLUDING GST / TAX. Look for "Rate (Incl. of Tax)". If rate is 193.00, return 193.00.
+   - "price": Extract the Rate INCLUDING GST / TAX. Look for "Rate (Incl. of Tax)".
 
 Return ONLY a raw JSON object with this exact structure (no markdown fences, no code block wrapper, no surrounding text):
 {
