@@ -1,13 +1,14 @@
-import { createContext, useContext, useState, useEffect } from 'react';
+import { createContext, useContext, useState } from 'react';
 import { initialInventory } from '../data/initialInventory';
 import { useUI } from './UIContext';
 
 const InventoryContext = createContext();
 
-const getStatus = (stock) => {
+export const getStatus = (stock) => {
   if (stock > 20) return 'Healthy Stock';
   if (stock >= 10 && stock <= 20) return 'Medium Stock';
-  return 'Low Stock';
+  if (stock > 0) return 'Low Stock';
+  return 'Out of Stock';
 };
 
 export const InventoryProvider = ({ children }) => {
@@ -15,50 +16,142 @@ export const InventoryProvider = ({ children }) => {
   const { addNotification } = useUI();
 
   const resetInventory = () => {
-    setInventory(initialInventory);
+    setInventory([]);
   };
 
-  const updateInventory = (extractedProducts, invoiceMeta) => {
+  /**
+   * Update Inventory from Scanned Invoice (Purchase or Sales)
+   * @param {Array} extractedProducts - list of items extracted from invoice
+   * @param {Object} invoiceMeta - supplier/customer name, invoice number, etc.
+   * @param {String} scanType - 'purchase' (add stock) or 'sales' (deduct stock)
+   */
+  const updateInventory = (extractedProducts, invoiceMeta, scanType = 'purchase') => {
+    const isPurchase = scanType === 'purchase';
+
     setInventory(prev => {
       let newInventory = [...prev];
-      
+
       extractedProducts.forEach(product => {
-        const index = newInventory.findIndex(item => item.name.toLowerCase() === product.productName.toLowerCase());
-        
+        const pName = (product.productName || product.product || product.name || 'Unnamed Product').trim();
+        const pQty = Number(product.quantity) || 0;
+        const pUnit = product.unit || 'Units';
+        const pCategory = product.category || 'General';
+        const pPrice = Number(product.price) || 150;
+
+        const index = newInventory.findIndex(item => item.name.toLowerCase() === pName.toLowerCase());
+
         if (index !== -1) {
+          // Existing product
           const currentItem = newInventory[index];
-          const newStock = currentItem.stock + product.quantity;
-          
+          const stockDelta = isPurchase ? pQty : -pQty;
+          const newStock = Math.max(0, currentItem.stock + stockDelta);
+
+          const historyKey = isPurchase ? 'purchaseHistory' : 'salesHistory';
+          const historyEntry = {
+            invoiceNumber: invoiceMeta.invoiceNumber,
+            partner: invoiceMeta.supplier || invoiceMeta.customer || 'Unknown Partner',
+            quantity: pQty,
+            date: new Date().toISOString(),
+            scanType,
+          };
+
           newInventory[index] = {
             ...currentItem,
             stock: newStock,
+            price: pPrice || currentItem.price || 150,
+            unit: pUnit || currentItem.unit,
+            category: pCategory !== 'General' ? pCategory : currentItem.category,
             status: getStatus(newStock),
             lastUpdated: new Date().toISOString(),
-            purchaseHistory: [
-              {
-                invoiceNumber: invoiceMeta.invoiceNumber,
-                supplier: invoiceMeta.supplier,
-                quantityAdded: product.quantity,
-                purchaseDate: new Date().toISOString(),
-              },
-              ...(currentItem.purchaseHistory || [])
-            ]
+            [historyKey]: [historyEntry, ...(currentItem[historyKey] || [])]
           };
+        } else {
+          // New product
+          const initialStock = isPurchase ? pQty : 0;
+          const historyKey = isPurchase ? 'purchaseHistory' : 'salesHistory';
+
+          newInventory.push({
+            id: Date.now().toString() + Math.random().toString(36).substr(2, 4),
+            name: pName,
+            category: pCategory,
+            stock: initialStock,
+            unit: pUnit,
+            price: pPrice,
+            lastUpdated: new Date().toISOString(),
+            supplier: invoiceMeta.supplier || invoiceMeta.customer || 'N/A',
+            status: getStatus(initialStock),
+            purchaseHistory: isPurchase ? [{
+              invoiceNumber: invoiceMeta.invoiceNumber,
+              partner: invoiceMeta.supplier || 'Unknown Supplier',
+              quantity: pQty,
+              date: new Date().toISOString(),
+              scanType: 'purchase'
+            }] : [],
+            salesHistory: !isPurchase ? [{
+              invoiceNumber: invoiceMeta.invoiceNumber,
+              partner: invoiceMeta.customer || 'Unknown Customer',
+              quantity: pQty,
+              date: new Date().toISOString(),
+              scanType: 'sales'
+            }] : []
+          });
         }
       });
+
       return newInventory;
     });
 
     addNotification({
-      title: 'Inventory Updated',
-      message: `${extractedProducts.length} products updated from invoice ${invoiceMeta.invoiceNumber}.`,
+      title: isPurchase ? 'Purchase Inventory Updated' : 'Sales Deduction Updated',
+      message: `${extractedProducts.length} items processed from ${isPurchase ? 'Purchase' : 'Sales'} Invoice #${invoiceMeta.invoiceNumber}.`,
       type: 'success'
+    });
+  };
+
+  /**
+   * Revert (Undo) stock changes made by a specific invoice
+   */
+  const revertInventoryChanges = (items, scanType) => {
+    const isPurchase = scanType === 'purchase';
+
+    setInventory(prev => {
+      let updated = [...prev];
+
+      items.forEach(product => {
+        const pName = (product.productName || product.product || product.name || '').trim();
+        const pQty = Number(product.quantity) || 0;
+
+        const index = updated.findIndex(item => item.name.toLowerCase() === pName.toLowerCase());
+
+        if (index !== -1) {
+          const currentItem = updated[index];
+          // If it was a purchase, undoing it subtracts stock. If sales, undoing it adds stock back.
+          const stockDelta = isPurchase ? -pQty : pQty;
+          const newStock = Math.max(0, currentItem.stock + stockDelta);
+
+          updated[index] = {
+            ...currentItem,
+            stock: newStock,
+            status: getStatus(newStock),
+            lastUpdated: new Date().toISOString()
+          };
+        }
+      });
+
+      // Optionally filter out items that have 0 stock and no remaining transaction history
+      return updated;
+    });
+
+    addNotification({
+      title: 'Invoice Undone',
+      message: `Reverted stock changes for ${items.length} items.`,
+      type: 'warning'
     });
   };
 
   const findProduct = (name) => inventory.find(item => item.name.toLowerCase() === name.toLowerCase());
   const getLowStockProducts = () => inventory.filter(item => item.stock < 10);
-  const getInventoryValue = () => inventory.reduce((total, item) => total + (item.stock * 150), 0); // mock calculation
+  const getInventoryValue = () => inventory.reduce((total, item) => total + (item.stock * (item.price || 150)), 0);
   const searchProducts = (term) => inventory.filter(item => item.name.toLowerCase().includes(term.toLowerCase()));
   const filterProducts = (category) => category === 'All' ? inventory : inventory.filter(item => item.category === category);
   const sortProducts = (method) => {
@@ -73,6 +166,7 @@ export const InventoryProvider = ({ children }) => {
     <InventoryContext.Provider value={{
       inventory,
       updateInventory,
+      revertInventoryChanges,
       findProduct,
       getLowStockProducts,
       getInventoryValue,

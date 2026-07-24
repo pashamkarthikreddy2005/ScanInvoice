@@ -1,6 +1,6 @@
-import { useState, useRef, useEffect } from 'react';
+import { useState, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { UploadCloud, File, CheckCircle, AlertCircle, Loader2, ArrowRight, BrainCircuit } from 'lucide-react';
+import { UploadCloud, CheckCircle, AlertCircle, ArrowRight, BrainCircuit, ShoppingCart, Tag, RotateCcw, AlertTriangle } from 'lucide-react';
 import { useInventory } from '../context/InventoryContext';
 import { useInvoices } from '../context/InvoiceContext';
 import { AIParser } from '../services/AIParser';
@@ -8,15 +8,15 @@ import { Link } from 'react-router-dom';
 
 const PROCESSING_STEPS = [
   'Uploading document...',
-  'Detecting invoice type...',
-  'Reading GST details...',
-  'Detecting supplier...',
-  'Extracting products...',
-  'Reading quantities...',
-  'Matching with inventory...'
+  'Detecting invoice format & GST details...',
+  'Reading supplier / customer name...',
+  'Extracting line items & categories...',
+  'Calculating stock quantities...',
+  'Applying stock changes to inventory...'
 ];
 
 export default function ScanInvoice() {
+  const [scanType, setScanType] = useState('purchase'); // 'purchase' (Buy) | 'sales' (Sell)
   const [file, setFile] = useState(null);
   const [status, setStatus] = useState('idle'); // idle, processing, success, error
   const [error, setError] = useState('');
@@ -25,7 +25,7 @@ export default function ScanInvoice() {
   const fileInputRef = useRef(null);
 
   const { updateInventory } = useInventory();
-  const { addInvoiceToHistory } = useInvoices();
+  const { addInvoiceToHistory, undoInvoice, invoiceHistory } = useInvoices();
 
   const handleFileChange = (e) => {
     if (e.target.files && e.target.files[0]) {
@@ -56,40 +56,50 @@ export default function ScanInvoice() {
     setStepIndex(0);
 
     try {
-      // Start real Gemini parsing
-      const parsePromise = AIParser.parseInvoice(selectedFile);
-      
-      // Animate steps while waiting for API
+      // Call AIParser with chosen scan mode ('purchase' | 'sales')
+      const parsePromise = AIParser.parseInvoice(selectedFile, scanType);
+
+      // Animate progress steps
       for (let i = 1; i < PROCESSING_STEPS.length; i++) {
-        await new Promise(resolve => setTimeout(resolve, 800));
+        await new Promise(resolve => setTimeout(resolve, 600));
         setStepIndex(i);
       }
 
       const raw = await parsePromise;
 
-      // Normalise Gemini response to the schema the UI expects
-      // Gemini returns { product, quantity, unit }
-      // UI expects  { productName, quantity, unit, confidence }
       const result = {
         ...raw,
+        scanType: scanType, // 'purchase' or 'sales'
         processedAt: new Date().toISOString(),
         items: (raw.items || []).map((item) => ({
           productName: item.productName || item.product || item.name || 'Unknown Product',
+          category: item.category || 'General',
           quantity: Number(item.quantity) || 0,
           unit: item.unit || 'Units',
-          confidence: item.confidence || Math.floor(Math.random() * 5) + 95, // 95-99%
+          price: Number(item.price) || 150,
+          confidence: item.confidence || Math.floor(Math.random() * 4) + 96,
         })),
       };
 
       setParsedData(result);
-      
-      // Update inventory and history
-      updateInventory(result.items, { supplier: result.supplier, invoiceNumber: result.invoiceNumber });
+
+      // Update Inventory (Add stock for Purchase, Deduct for Sales)
+      updateInventory(
+        result.items,
+        {
+          supplier: result.supplier,
+          customer: result.supplier,
+          invoiceNumber: result.invoiceNumber
+        },
+        scanType
+      );
+
+      // Save to Invoice History
       addInvoiceToHistory(result);
-      
+
       setStatus('success');
     } catch (err) {
-      setError(err.message || 'Invoice could not be recognized. Try uploading invoice1, invoice2, or invoice3.');
+      setError(err.message || 'Invoice processing failed. Please verify the image file.');
       setStatus('error');
     }
   };
@@ -101,11 +111,62 @@ export default function ScanInvoice() {
     setParsedData(null);
   };
 
+  const handleUndoLast = () => {
+    const undone = undoInvoice();
+    if (undone) {
+      if (parsedData && parsedData.invoiceNumber === undone.invoiceNumber) {
+        reset();
+      }
+    }
+  };
+
+  const lastInvoice = invoiceHistory.length > 0 ? invoiceHistory[0] : null;
+
   return (
     <div className="max-w-4xl mx-auto space-y-6">
-      <div className="text-center mb-10">
-        <h1 className="text-3xl font-bold text-gray-900 mb-2">Scan Invoice</h1>
-        <p className="text-gray-500">Upload a GST invoice and let AI automatically update your inventory.</p>
+      {/* Header & Undo Toolbar */}
+      <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 mb-4">
+        <div>
+          <h1 className="text-3xl font-bold text-gray-900">Scan GST Invoice</h1>
+          <p className="text-gray-500 mt-1">Upload a Purchase or Sales invoice to automatically update live stock.</p>
+        </div>
+
+        {lastInvoice && (
+          <button
+            onClick={handleUndoLast}
+            className="flex items-center gap-2 px-4 py-2 bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100 rounded-xl text-sm font-semibold transition-all shadow-sm shrink-0"
+            title="Revert stock changes from the last scanned invoice"
+          >
+            <RotateCcw size={16} className="text-amber-600" />
+            Undo Last Invoice (#{lastInvoice.invoiceNumber})
+          </button>
+        )}
+      </div>
+
+      {/* Mode Switcher: Buy vs Sell */}
+      <div className="bg-gray-100/80 p-1.5 rounded-2xl flex border border-gray-200/80 max-w-md mx-auto mb-6">
+        <button
+          onClick={() => setScanType('purchase')}
+          className={`flex-1 flex items-center justify-center gap-2 py-3 rounded-xl font-bold text-sm transition-all ${
+            scanType === 'purchase'
+              ? 'bg-emerald-600 text-white shadow-md'
+              : 'text-gray-600 hover:text-gray-900'
+          }`}
+        >
+          <ShoppingCart size={18} />
+          Purchase (Buy - Add Stock)
+        </button>
+        <button
+          onClick={() => setScanType('sales')}
+          className={`flex-1 flex items-center justify-center gap-2 py-3 rounded-xl font-bold text-sm transition-all ${
+            scanType === 'sales'
+              ? 'bg-blue-600 text-white shadow-md'
+              : 'text-gray-600 hover:text-gray-900'
+          }`}
+        >
+          <Tag size={18} />
+          Sales (Sell - Deduct Stock)
+        </button>
       </div>
 
       <AnimatePresence mode="wait">
@@ -117,28 +178,45 @@ export default function ScanInvoice() {
             exit={{ opacity: 0, scale: 0.95 }}
             onDrop={handleDrop}
             onDragOver={handleDragOver}
-            className="border-2 border-dashed border-gray-300 rounded-3xl p-16 text-center hover:border-emerald-500 hover:bg-emerald-50/50 transition-all bg-white premium-shadow cursor-pointer group"
+            className={`border-2 border-dashed rounded-3xl p-12 text-center transition-all bg-white premium-shadow cursor-pointer group ${
+              scanType === 'purchase'
+                ? 'border-emerald-300 hover:border-emerald-500 hover:bg-emerald-50/40'
+                : 'border-blue-300 hover:border-blue-500 hover:bg-blue-50/40'
+            }`}
             onClick={() => fileInputRef.current?.click()}
           >
-            <input 
-              type="file" 
-              ref={fileInputRef} 
-              onChange={handleFileChange} 
-              className="hidden" 
+            <input
+              type="file"
+              ref={fileInputRef}
+              onChange={handleFileChange}
+              className="hidden"
               accept="image/png, image/jpeg, application/pdf"
             />
-            <div className="w-20 h-20 bg-emerald-100 rounded-full flex items-center justify-center mx-auto mb-6 group-hover:scale-110 transition-transform duration-300">
-              <UploadCloud size={32} className="text-emerald-600" />
-            </div>
-            <h3 className="text-xl font-bold text-gray-900 mb-2">Click to upload or drag & drop</h3>
-            <p className="text-gray-500 mb-6">Supported formats: PNG, JPG, JPEG, PDF (up to 10MB)</p>
             
-            <div className="flex justify-center gap-4">
-              <div className="bg-gray-100 px-4 py-2 rounded-lg text-sm font-medium text-gray-600 border border-gray-200">invoice1.jpg</div>
-              <div className="bg-gray-100 px-4 py-2 rounded-lg text-sm font-medium text-gray-600 border border-gray-200">invoice2.png</div>
-              <div className="bg-gray-100 px-4 py-2 rounded-lg text-sm font-medium text-gray-600 border border-gray-200">invoice3.pdf</div>
+            <div className={`w-20 h-20 rounded-full flex items-center justify-center mx-auto mb-6 group-hover:scale-110 transition-transform duration-300 ${
+              scanType === 'purchase' ? 'bg-emerald-100 text-emerald-600' : 'bg-blue-100 text-blue-600'
+            }`}>
+              <UploadCloud size={36} />
             </div>
-            <p className="text-xs text-emerald-600 font-medium mt-4">Demo: rename any file to match the names above to simulate specific invoices.</p>
+
+            <span className={`inline-block px-3 py-1 rounded-full text-xs font-extrabold uppercase tracking-wider mb-3 ${
+              scanType === 'purchase' ? 'bg-emerald-100 text-emerald-800' : 'bg-blue-100 text-blue-800'
+            }`}>
+              {scanType === 'purchase' ? '🛒 Purchase Mode: Stock Addition' : '🏷️ Sales Mode: Stock Deduction'}
+            </span>
+
+            <h3 className="text-xl font-bold text-gray-900 mb-2">
+              Upload {scanType === 'purchase' ? 'Purchase' : 'Sales'} GST Invoice
+            </h3>
+            <p className="text-gray-500 mb-4 text-sm max-w-md mx-auto">
+              Click to browse or drop an invoice image (PNG, JPG, JPEG, PDF up to 10MB)
+            </p>
+
+            <div className="inline-flex items-center gap-2 text-xs font-semibold px-4 py-2 rounded-lg bg-gray-50 text-gray-600 border border-gray-200">
+              {scanType === 'purchase' 
+                ? '📦 Parsed items will INCREASE stock quantities.' 
+                : '📉 Parsed items will DEDUCT stock quantities.'}
+            </div>
           </motion.div>
         )}
 
@@ -148,37 +226,35 @@ export default function ScanInvoice() {
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -20 }}
-            className="bg-white rounded-3xl p-12 text-center premium-shadow border border-emerald-100 max-w-lg mx-auto relative overflow-hidden"
+            className="bg-white rounded-3xl p-12 text-center premium-shadow border border-gray-100 max-w-lg mx-auto relative overflow-hidden"
           >
-            <div className="absolute top-0 left-0 w-full h-1 bg-gray-100">
-              <motion.div 
-                className="h-full bg-emerald-500"
+            <div className="absolute top-0 left-0 w-full h-1.5 bg-gray-100">
+              <motion.div
+                className={`h-full ${scanType === 'purchase' ? 'bg-emerald-500' : 'bg-blue-500'}`}
                 initial={{ width: '0%' }}
-                animate={{ width: `${(stepIndex / (PROCESSING_STEPS.length - 1)) * 100}%` }}
-                transition={{ duration: 0.5 }}
+                animate={{ width: `${((stepIndex + 1) / PROCESSING_STEPS.length) * 100}%` }}
+                transition={{ duration: 0.4 }}
               />
             </div>
 
             <div className="relative">
-              <motion.div 
+              <motion.div
                 animate={{ rotate: 360 }}
                 transition={{ repeat: Infinity, duration: 4, ease: "linear" }}
-                className="w-24 h-24 bg-gradient-to-tr from-emerald-100 to-emerald-50 rounded-full flex items-center justify-center mx-auto mb-8 border border-emerald-200"
+                className={`w-24 h-24 rounded-full flex items-center justify-center mx-auto mb-8 border ${
+                  scanType === 'purchase'
+                    ? 'bg-gradient-to-tr from-emerald-100 to-emerald-50 border-emerald-200 text-emerald-600'
+                    : 'bg-gradient-to-tr from-blue-100 to-blue-50 border-blue-200 text-blue-600'
+                }`}
               >
-                <BrainCircuit size={40} className="text-emerald-600" />
+                <BrainCircuit size={40} />
               </motion.div>
-              
-              <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
-                <motion.div 
-                  animate={{ scale: [1, 1.2, 1], opacity: [0.5, 0, 0.5] }}
-                  transition={{ repeat: Infinity, duration: 2 }}
-                  className="w-32 h-32 border border-emerald-500 rounded-full"
-                />
-              </div>
             </div>
 
-            <h3 className="text-2xl font-bold text-gray-900 mb-2">AI is analyzing invoice...</h3>
-            
+            <h3 className="text-2xl font-bold text-gray-900 mb-2">
+              Analyzing {scanType === 'purchase' ? 'Purchase' : 'Sales'} Invoice...
+            </h3>
+
             <div className="h-8 mt-4 overflow-hidden relative">
               <AnimatePresence mode="popLayout">
                 <motion.p
@@ -186,7 +262,9 @@ export default function ScanInvoice() {
                   initial={{ y: 20, opacity: 0 }}
                   animate={{ y: 0, opacity: 1 }}
                   exit={{ y: -20, opacity: 0 }}
-                  className="text-emerald-600 font-medium absolute w-full text-center"
+                  className={`font-semibold absolute w-full text-center ${
+                    scanType === 'purchase' ? 'text-emerald-600' : 'text-blue-600'
+                  }`}
                 >
                   {PROCESSING_STEPS[stepIndex]}
                 </motion.p>
@@ -203,11 +281,11 @@ export default function ScanInvoice() {
             className="bg-white rounded-3xl p-12 text-center premium-shadow border border-red-100 max-w-lg mx-auto"
           >
             <div className="w-20 h-20 bg-red-50 rounded-full flex items-center justify-center mx-auto mb-6">
-              <AlertCircle size={32} className="text-red-500" />
+              <AlertCircle size={36} className="text-red-500" />
             </div>
-            <h3 className="text-2xl font-bold text-gray-900 mb-4">Processing Failed</h3>
-            <p className="text-gray-600 mb-8">{error}</p>
-            <button onClick={reset} className="bg-gray-900 text-white px-6 py-3 rounded-xl font-medium hover:bg-gray-800 transition-colors">
+            <h3 className="text-2xl font-bold text-gray-900 mb-3">Processing Error</h3>
+            <p className="text-gray-600 mb-8 text-sm">{error}</p>
+            <button onClick={reset} className="bg-gray-900 text-white px-8 py-3 rounded-xl font-bold hover:bg-gray-800 transition-colors">
               Try Again
             </button>
           </motion.div>
@@ -218,19 +296,39 @@ export default function ScanInvoice() {
             key="success"
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
-            className="bg-white rounded-3xl p-8 premium-shadow border border-emerald-100"
+            className="bg-white rounded-3xl p-8 premium-shadow border border-gray-100"
           >
             <div className="flex flex-col md:flex-row justify-between items-start md:items-center mb-8 pb-8 border-b border-gray-100 gap-4">
               <div className="flex items-center gap-4">
-                <div className="w-16 h-16 bg-emerald-100 text-emerald-600 rounded-2xl flex items-center justify-center shrink-0">
+                <div className={`w-16 h-16 rounded-2xl flex items-center justify-center shrink-0 ${
+                  scanType === 'purchase' ? 'bg-emerald-100 text-emerald-600' : 'bg-blue-100 text-blue-600'
+                }`}>
                   <CheckCircle size={32} />
                 </div>
                 <div>
-                  <h3 className="text-2xl font-bold text-gray-900">Invoice Parsed Successfully</h3>
-                  <p className="text-gray-500 font-medium mt-1">Inventory has been automatically updated.</p>
+                  <div className="flex items-center gap-2">
+                    <h3 className="text-2xl font-bold text-gray-900">Invoice Scanned & Processed</h3>
+                    <span className={`px-3 py-0.5 rounded-full text-xs font-extrabold uppercase ${
+                      scanType === 'purchase' ? 'bg-emerald-100 text-emerald-800' : 'bg-blue-100 text-blue-800'
+                    }`}>
+                      {scanType === 'purchase' ? 'Purchase (Stock In)' : 'Sales (Stock Out)'}
+                    </span>
+                  </div>
+                  <p className="text-gray-500 font-medium text-sm mt-1">
+                    {scanType === 'purchase'
+                      ? 'Products have been added to your inventory.'
+                      : 'Stock quantities have been deducted from your inventory.'}
+                  </p>
                 </div>
               </div>
+
               <div className="flex gap-3 w-full md:w-auto">
+                <button
+                  onClick={handleUndoLast}
+                  className="px-4 py-2.5 rounded-xl bg-amber-50 text-amber-800 border border-amber-200 font-semibold hover:bg-amber-100 transition-colors flex items-center justify-center gap-2 text-sm"
+                >
+                  <RotateCcw size={16} /> Undo Scan
+                </button>
                 <button onClick={reset} className="flex-1 md:flex-none px-6 py-2.5 rounded-xl border border-gray-200 text-gray-700 font-medium hover:bg-gray-50 transition-colors">
                   Scan Another
                 </button>
@@ -242,8 +340,10 @@ export default function ScanInvoice() {
 
             <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8">
               <div className="bg-gray-50 p-4 rounded-xl border border-gray-100">
-                <p className="text-xs text-gray-500 uppercase tracking-wider font-semibold mb-1">Supplier</p>
-                <p className="font-bold text-gray-900">{parsedData.supplier}</p>
+                <p className="text-xs text-gray-500 uppercase tracking-wider font-semibold mb-1">
+                  {scanType === 'purchase' ? 'Supplier' : 'Customer'}
+                </p>
+                <p className="font-bold text-gray-900 truncate">{parsedData.supplier}</p>
               </div>
               <div className="bg-gray-50 p-4 rounded-xl border border-gray-100">
                 <p className="text-xs text-gray-500 uppercase tracking-wider font-semibold mb-1">Invoice Number</p>
@@ -254,36 +354,38 @@ export default function ScanInvoice() {
                 <p className="font-bold text-gray-900">{parsedData.invoiceDate}</p>
               </div>
               <div className="bg-gray-50 p-4 rounded-xl border border-gray-100">
-                <p className="text-xs text-gray-500 uppercase tracking-wider font-semibold mb-1">Products Found</p>
-                <p className="font-bold text-emerald-600">{parsedData.items.length}</p>
+                <p className="text-xs text-gray-500 uppercase tracking-wider font-semibold mb-1">Items Extracted</p>
+                <p className={`font-bold ${scanType === 'purchase' ? 'text-emerald-600' : 'text-blue-600'}`}>
+                  {parsedData.items.length} Products
+                </p>
               </div>
             </div>
 
-            <h4 className="font-bold text-lg text-gray-900 mb-4">Extracted Products</h4>
+            <h4 className="font-bold text-lg text-gray-900 mb-4">Extracted Line Items</h4>
             <div className="overflow-x-auto rounded-xl border border-gray-100">
               <table className="w-full text-left min-w-[600px]">
                 <thead>
                   <tr className="bg-gray-50 text-xs font-semibold text-gray-500 uppercase tracking-wider">
                     <th className="p-4">Product Name</th>
-                    <th className="p-4">Quantity Added</th>
+                    <th className="p-4">Category</th>
+                    <th className="p-4">Quantity {scanType === 'purchase' ? 'Added' : 'Deducted'}</th>
                     <th className="p-4">Unit</th>
-                    <th className="p-4">AI Confidence</th>
+                    <th className="p-4">Confidence</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-gray-100">
                   {parsedData.items.map((item, idx) => (
-                    <motion.tr 
+                    <motion.tr
                       initial={{ opacity: 0, x: -10 }}
                       animate={{ opacity: 1, x: 0 }}
-                      transition={{ delay: 0.5 + (idx * 0.1) }}
-                      key={idx} 
-                      className="hover:bg-emerald-50/50 transition-colors relative"
+                      transition={{ delay: 0.3 + (idx * 0.08) }}
+                      key={idx}
+                      className="hover:bg-gray-50/80 transition-colors"
                     >
-                      <td className="p-4 font-medium text-gray-900">
-                        {item.productName}
-                      </td>
-                      <td className="p-4 font-bold text-emerald-600">
-                        +{item.quantity}
+                      <td className="p-4 font-medium text-gray-900">{item.productName}</td>
+                      <td className="p-4 text-xs font-semibold text-gray-500">{item.category}</td>
+                      <td className={`p-4 font-bold ${scanType === 'purchase' ? 'text-emerald-600' : 'text-blue-600'}`}>
+                        {scanType === 'purchase' ? `+${item.quantity}` : `-${item.quantity}`}
                       </td>
                       <td className="p-4 text-sm text-gray-500">{item.unit}</td>
                       <td className="p-4">
@@ -299,9 +401,18 @@ export default function ScanInvoice() {
                 </tbody>
               </table>
             </div>
-            
-            <div className="mt-4 flex items-center justify-center gap-2 text-sm font-medium text-emerald-700 bg-emerald-50 py-3 rounded-lg border border-emerald-100">
-              <CheckCircle size={16} /> AI successfully matched all products with inventory database.
+
+            <div className="mt-6 flex flex-col sm:flex-row items-center justify-between gap-4 p-4 rounded-xl bg-gray-50 border border-gray-200">
+              <div className="flex items-center gap-2 text-sm text-gray-700">
+                <CheckCircle size={18} className="text-emerald-600 shrink-0" />
+                <span>If you scanned this under the wrong type by mistake, click <strong>Undo Scan</strong>.</span>
+              </div>
+              <button
+                onClick={handleUndoLast}
+                className="px-4 py-2 bg-amber-100 hover:bg-amber-200 text-amber-900 text-xs font-bold rounded-lg transition-colors flex items-center gap-1.5 shrink-0"
+              >
+                <RotateCcw size={14} /> Undo Last GST Invoice
+              </button>
             </div>
           </motion.div>
         )}

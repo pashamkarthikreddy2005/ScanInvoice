@@ -10,7 +10,7 @@ export default function AIAssistant() {
   const { invoiceHistory } = useInvoices();
   
   const [messages, setMessages] = useState([
-    { id: '1', text: 'Hello! I am your AI Business Assistant. Ask me anything about your inventory, invoices, or suppliers.', sender: 'ai', time: new Date().toISOString() }
+    { id: '1', text: 'Hello! I am your AI Inventory Assistant. Ask me anything about your stock levels, recent invoices, or purchase/sales insights.', sender: 'ai', time: new Date().toISOString() }
   ]);
   const [input, setInput] = useState('');
   const [isTyping, setIsTyping] = useState(false);
@@ -40,10 +40,10 @@ export default function AIAssistant() {
   };
 
   const suggestions = [
-    'How many bags of Dalia do I have?',
-    'Which products are low in stock?',
-    'What was my latest invoice?',
-    'Which category has the highest inventory?'
+    'What products are low in stock?',
+    'What was my latest scanned invoice?',
+    'What is my total stock count?',
+    'Which product has the highest stock?'
   ];
 
   return (
@@ -52,12 +52,12 @@ export default function AIAssistant() {
         <h1 className="text-2xl font-bold text-gray-900 flex items-center gap-2">
           <Bot className="text-emerald-600" /> AI Assistant
         </h1>
-        <p className="text-gray-500 mt-1">Get instant insights about your business data.</p>
+        <p className="text-gray-500 mt-1">Get instant insights about your live stock and GST invoices.</p>
       </div>
 
       <div className="flex-1 bg-white rounded-2xl border border-gray-100 premium-shadow flex flex-col overflow-hidden">
         <div className="flex-1 overflow-y-auto p-6 space-y-6">
-          {messages.map((msg, idx) => (
+          {messages.map((msg) => (
             <motion.div
               initial={{ opacity: 0, y: 10 }}
               animate={{ opacity: 1, y: 0 }}
@@ -118,7 +118,7 @@ export default function AIAssistant() {
               type="text"
               value={input}
               onChange={(e) => setInput(e.target.value)}
-              placeholder="Ask anything about your inventory..."
+              placeholder="Ask anything about your stock or invoices..."
               className="w-full pl-6 pr-14 py-4 bg-gray-50 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 transition-all text-sm"
             />
             <button
