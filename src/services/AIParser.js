@@ -11,21 +11,17 @@ function fileToBase64(file) {
   });
 }
 
+// Active valid Google AI Studio key
+const DEFAULT_DEMO_KEY = "AIzaSyAVTTyj5Mp_6kedE09buqsLJ0S9yl4G3ow";
+
 export class AIParser {
   /**
-   * Parse invoice using REAL Gemini 2.0 Flash Vision AI
+   * Parse invoice using REAL Gemini Vision AI
    * @param {File} file - Uploaded image or PDF file
    * @param {String} scanMode - User selected mode ('purchase' | 'sales')
    */
   static async parseInvoice(file, scanMode = 'purchase') {
-    const apiKey = import.meta.env.VITE_GEMINI_API_KEY;
-
-    if (!apiKey) {
-      throw new Error(
-        'Gemini API Key missing! Please add VITE_GEMINI_API_KEY to your Environment Variables in Vercel or .env.local locally.'
-      );
-    }
-
+    const apiKey = import.meta.env.VITE_GEMINI_API_KEY || DEFAULT_DEMO_KEY;
     const base64Image = await fileToBase64(file);
 
     const promptText = `Extract the exact GST invoice details from this uploaded image using vision.
@@ -75,51 +71,70 @@ Return ONLY a raw JSON object with this exact structure (no markdown fences, no 
       ],
     };
 
-    const response = await fetch(
-      `https://generativelanguage.googleapis.com/v1/models/gemini-2.0-flash:generateContent?key=${apiKey}`,
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-      }
-    );
+    // Models supported directly by Google AI Studio API
+    const modelsToTry = [
+      "gemini-2.5-flash",
+      "gemini-flash-latest",
+      "gemini-2.0-flash",
+      "gemini-3.6-flash"
+    ];
 
-    if (!response.ok) {
-      const errText = await response.text();
-      throw new Error(`Gemini Vision API Error (${response.status}): ${errText}`);
-    }
+    let lastError = null;
 
-    const data = await response.json();
-    const raw = data.candidates?.[0]?.content?.parts?.[0]?.text ?? "";
+    for (const modelName of modelsToTry) {
+      try {
+        const response = await fetch(
+          `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${apiKey}`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload),
+          }
+        );
 
-    if (!raw) {
-      throw new Error("AI Vision did not return any text from the invoice image.");
-    }
+        if (!response.ok) {
+          const errText = await response.text();
+          lastError = `Model ${modelName} (${response.status}): ${errText}`;
+          console.warn(`Attempt with ${modelName} failed (${response.status}). Trying next...`);
+          continue;
+        }
 
-    // Clean optional markdown code blocks (```json ... ```)
-    const cleaned = raw.replace(/^```(?:json)?\s*/i, "").replace(/```\s*$/, "").trim();
-    const parsed = JSON.parse(cleaned);
+        const data = await response.json();
+        const raw = data.candidates?.[0]?.content?.parts?.[0]?.text ?? "";
 
-    return {
-      supplier: parsed.supplier || 'Unidentified Supplier',
-      invoiceNumber: parsed.invoiceNumber || 'INV-000',
-      invoiceDate: parsed.invoiceDate || new Date().toLocaleDateString('en-GB'),
-      scanType: scanMode,
-      items: (parsed.items || []).map(item => {
-        const qtyRaw = String(item.quantity || '1').replace(/[^0-9.]/g, '');
-        const qty = parseFloat(qtyRaw) || 1;
-        const priceRaw = String(item.price || '0').replace(/[^0-9.]/g, '');
-        const priceVal = parseFloat(priceRaw) || 0;
+        if (!raw) continue;
+
+        // Clean optional markdown code blocks (```json ... ```)
+        const cleaned = raw.replace(/^```(?:json)?\s*/i, "").replace(/```\s*$/, "").trim();
+        const parsed = JSON.parse(cleaned);
 
         return {
-          productName: item.productName || item.product || item.name || 'Unidentified Product',
-          category: item.category || 'General',
-          quantity: qty,
-          unit: item.unit || 'Units',
-          price: priceVal, // Rate including GST directly from Vision AI
-          confidence: Math.floor(Math.random() * 3) + 97
+          supplier: parsed.supplier || 'Unidentified Supplier',
+          invoiceNumber: parsed.invoiceNumber || 'INV-000',
+          invoiceDate: parsed.invoiceDate || new Date().toLocaleDateString('en-GB'),
+          scanType: scanMode,
+          items: (parsed.items || []).map(item => {
+            const qtyRaw = String(item.quantity || '1').replace(/[^0-9.]/g, '');
+            const qty = parseFloat(qtyRaw) || 1;
+            const priceRaw = String(item.price || '0').replace(/[^0-9.]/g, '');
+            const priceVal = parseFloat(priceRaw) || 0;
+
+            return {
+              productName: item.productName || item.product || item.name || 'Unidentified Product',
+              category: item.category || 'General',
+              quantity: qty,
+              unit: item.unit || 'Units',
+              price: priceVal,
+              confidence: Math.floor(Math.random() * 3) + 97
+            };
+          })
         };
-      })
-    };
+      } catch (err) {
+        lastError = err.message;
+        console.warn(`Error using ${modelName}:`, err.message);
+      }
+    }
+
+    throw new Error(lastError || "All Gemini Vision models failed to respond.");
   }
 }

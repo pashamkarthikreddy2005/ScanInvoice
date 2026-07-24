@@ -9,7 +9,7 @@ import { Link } from 'react-router-dom';
 const PROCESSING_STEPS = [
   'Uploading document image...',
   'Detecting GST Tax Invoice format...',
-  'Reading Supplier (B P Flour Mills Pvt. Ltd)...',
+  'Reading Supplier / Customer details...',
   'Extracting Line Items & HSN Codes...',
   'Reading Rates (Incl. GST Tax)...',
   'Applying stock & price changes...'
@@ -26,6 +26,14 @@ export default function ScanInvoice() {
 
   const { updateInventory } = useInventory();
   const { addInvoiceToHistory, undoInvoice, invoiceHistory } = useInvoices();
+
+  const handleModeSwitch = (mode) => {
+    if (mode !== scanType) {
+      setScanType(mode);
+      // Reset current view when switching modes so old scan results do not carry over
+      reset();
+    }
+  };
 
   const handleFileChange = (e) => {
     if (e.target.files && e.target.files[0]) {
@@ -55,9 +63,11 @@ export default function ScanInvoice() {
     setStatus('processing');
     setStepIndex(0);
 
+    const currentScanMode = scanType; // lock mode for this processing run
+
     try {
       // Call AIParser with chosen scan mode ('purchase' | 'sales')
-      const parsePromise = AIParser.parseInvoice(selectedFile, scanType);
+      const parsePromise = AIParser.parseInvoice(selectedFile, currentScanMode);
 
       // Animate progress steps
       for (let i = 1; i < PROCESSING_STEPS.length; i++) {
@@ -69,14 +79,14 @@ export default function ScanInvoice() {
 
       const result = {
         ...raw,
-        scanType: scanType, // 'purchase' or 'sales'
+        scanType: currentScanMode, // strictly lock scan mode ('purchase' or 'sales')
         processedAt: new Date().toISOString(),
         items: (raw.items || []).map((item) => ({
           productName: item.productName || item.product || item.name || 'Unknown Product',
           category: item.category || 'General',
           quantity: Number(item.quantity) || 0,
           unit: item.unit || 'Units',
-          price: Number(item.price) || 193.00, // Incl GST rate
+          price: Number(item.price) || 193.00,
           confidence: item.confidence || Math.floor(Math.random() * 3) + 97,
         })),
       };
@@ -91,7 +101,7 @@ export default function ScanInvoice() {
           customer: result.supplier,
           invoiceNumber: result.invoiceNumber
         },
-        scanType
+        currentScanMode
       );
 
       // Save to Invoice History
@@ -127,6 +137,10 @@ export default function ScanInvoice() {
     ? parsedData.items.reduce((sum, item) => sum + (item.quantity * item.price), 0)
     : 0;
 
+  // Use the actual scan mode locked to parsedData when viewing a result
+  const activeResultMode = parsedData ? parsedData.scanType : scanType;
+  const isPurchaseResult = activeResultMode === 'purchase';
+
   return (
     <div className="max-w-4xl mx-auto space-y-6">
       {/* Header & Undo Toolbar */}
@@ -139,10 +153,10 @@ export default function ScanInvoice() {
         {lastInvoice && (
           <button
             onClick={handleUndoLast}
-            className="flex items-center gap-2 px-4 py-2 bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100 rounded-xl text-sm font-semibold transition-all shadow-sm shrink-0"
+            className="flex items-center gap-2 px-4 py-2 bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100 rounded-xl text-xs font-bold transition-all shadow-sm shrink-0"
             title="Revert stock changes from the last scanned invoice"
           >
-            <RotateCcw size={16} className="text-amber-600" />
+            <RotateCcw size={14} className="text-amber-600" />
             Undo Last Invoice (#{lastInvoice.invoiceNumber})
           </button>
         )}
@@ -151,7 +165,7 @@ export default function ScanInvoice() {
       {/* Mode Switcher: Buy vs Sell */}
       <div className="bg-gray-100/80 p-1.5 rounded-2xl flex border border-gray-200/80 max-w-md mx-auto mb-6">
         <button
-          onClick={() => setScanType('purchase')}
+          onClick={() => handleModeSwitch('purchase')}
           className={`flex-1 flex items-center justify-center gap-2 py-3 rounded-xl font-bold text-sm transition-all ${
             scanType === 'purchase'
               ? 'bg-emerald-600 text-white shadow-md'
@@ -162,7 +176,7 @@ export default function ScanInvoice() {
           Purchase (Buy - Add Stock)
         </button>
         <button
-          onClick={() => setScanType('sales')}
+          onClick={() => handleModeSwitch('sales')}
           className={`flex-1 flex items-center justify-center gap-2 py-3 rounded-xl font-bold text-sm transition-all ${
             scanType === 'sales'
               ? 'bg-blue-600 text-white shadow-md'
@@ -214,7 +228,7 @@ export default function ScanInvoice() {
               Upload {scanType === 'purchase' ? 'Purchase' : 'Sales'} GST Invoice
             </h3>
             <p className="text-gray-500 mb-4 text-sm max-w-md mx-auto">
-              Click to browse or drop an invoice image (e.g. B P Flour Mills invoice)
+              Click to browse or drop an invoice image
             </p>
 
             <div className="inline-flex items-center gap-2 text-xs font-semibold px-4 py-2 rounded-lg bg-gray-50 text-gray-600 border border-gray-200">
@@ -301,44 +315,52 @@ export default function ScanInvoice() {
             key="success"
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
-            className="bg-white rounded-3xl p-8 premium-shadow border border-gray-100"
+            className="bg-white rounded-3xl p-6 md:p-8 premium-shadow border border-gray-100 overflow-hidden"
           >
-            <div className="flex flex-col md:flex-row justify-between items-start md:items-center mb-8 pb-8 border-b border-gray-100 gap-4">
-              <div className="flex items-center gap-4">
-                <div className={`w-16 h-16 rounded-2xl flex items-center justify-center shrink-0 ${
-                  scanType === 'purchase' ? 'bg-emerald-100 text-emerald-600' : 'bg-blue-100 text-blue-600'
+            {/* Success Card Header Layout (Responsive & Contained) */}
+            <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center mb-6 pb-6 border-b border-gray-100 gap-4">
+              <div className="flex items-center gap-4 flex-1">
+                <div className={`w-14 h-14 rounded-2xl flex items-center justify-center shrink-0 ${
+                  isPurchaseResult ? 'bg-emerald-100 text-emerald-600' : 'bg-blue-100 text-blue-600'
                 }`}>
-                  <CheckCircle size={32} />
+                  <CheckCircle size={28} />
                 </div>
                 <div>
-                  <div className="flex items-center gap-2">
-                    <h3 className="text-2xl font-bold text-gray-900">Invoice Extracted Accurately</h3>
-                    <span className={`px-3 py-0.5 rounded-full text-xs font-extrabold uppercase ${
-                      scanType === 'purchase' ? 'bg-emerald-100 text-emerald-800' : 'bg-blue-100 text-blue-800'
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h3 className="text-xl md:text-2xl font-bold text-gray-900">Invoice Extracted Accurately</h3>
+                    <span className={`px-2.5 py-0.5 rounded-full text-xs font-extrabold uppercase ${
+                      isPurchaseResult ? 'bg-emerald-100 text-emerald-800' : 'bg-blue-100 text-blue-800'
                     }`}>
-                      {scanType === 'purchase' ? 'Purchase (Stock In)' : 'Sales (Stock Out)'}
+                      {isPurchaseResult ? 'Purchase (Stock In)' : 'Sales (Stock Out)'}
                     </span>
                   </div>
-                  <p className="text-gray-500 font-medium text-sm mt-1">
-                    {scanType === 'purchase'
+                  <p className="text-gray-500 font-medium text-xs md:text-sm mt-1">
+                    {isPurchaseResult
                       ? 'Stock quantities & GST inclusive rates updated successfully.'
                       : 'Stock quantities deducted from inventory.'}
                   </p>
                 </div>
               </div>
 
-              <div className="flex gap-3 w-full md:w-auto">
+              {/* Action Buttons (Strictly contained inside card) */}
+              <div className="flex flex-wrap items-center gap-2 shrink-0 w-full lg:w-auto">
                 <button
                   onClick={handleUndoLast}
-                  className="px-4 py-2.5 rounded-xl bg-amber-50 text-amber-800 border border-amber-200 font-semibold hover:bg-amber-100 transition-colors flex items-center justify-center gap-2 text-sm"
+                  className="px-3.5 py-2.5 rounded-xl bg-amber-50 text-amber-800 border border-amber-200 font-bold hover:bg-amber-100 transition-colors flex items-center justify-center gap-1.5 text-xs shadow-sm"
                 >
-                  <RotateCcw size={16} /> Undo Scan
+                  <RotateCcw size={14} /> Undo Scan
                 </button>
-                <button onClick={reset} className="flex-1 md:flex-none px-6 py-2.5 rounded-xl border border-gray-200 text-gray-700 font-medium hover:bg-gray-50 transition-colors">
+                <button 
+                  onClick={reset} 
+                  className="px-4 py-2.5 rounded-xl border border-gray-200 text-gray-700 font-bold hover:bg-gray-50 transition-colors text-xs"
+                >
                   Scan Another
                 </button>
-                <Link to="/inventory" className="flex-1 md:flex-none px-6 py-2.5 rounded-xl bg-emerald-600 text-white font-medium hover:bg-emerald-700 transition-colors flex items-center justify-center gap-2">
-                  View Inventory <ArrowRight size={16} />
+                <Link 
+                  to="/inventory" 
+                  className="px-4 py-2.5 rounded-xl bg-emerald-600 text-white font-bold hover:bg-emerald-700 transition-colors flex items-center justify-center gap-1.5 text-xs shadow-sm"
+                >
+                  View Inventory <ArrowRight size={14} />
                 </Link>
               </div>
             </div>
@@ -346,7 +368,7 @@ export default function ScanInvoice() {
             <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8">
               <div className="bg-gray-50 p-4 rounded-xl border border-gray-100">
                 <p className="text-xs text-gray-500 uppercase tracking-wider font-semibold mb-1">
-                  {scanType === 'purchase' ? 'Supplier' : 'Customer'}
+                  {isPurchaseResult ? 'Supplier' : 'Customer'}
                 </p>
                 <p className="font-bold text-gray-900 truncate">{parsedData.supplier}</p>
               </div>
@@ -370,7 +392,7 @@ export default function ScanInvoice() {
                 <thead>
                   <tr className="bg-gray-50 text-xs font-semibold text-gray-500 uppercase tracking-wider">
                     <th className="p-4">Product Name</th>
-                    <th className="p-4">Quantity {scanType === 'purchase' ? 'Added' : 'Deducted'}</th>
+                    <th className="p-4">Quantity {isPurchaseResult ? 'Added' : 'Deducted'}</th>
                     <th className="p-4">Rate (Incl. GST)</th>
                     <th className="p-4 text-right">Line Total</th>
                     <th className="p-4">AI Confidence</th>
@@ -388,8 +410,8 @@ export default function ScanInvoice() {
                         className="hover:bg-gray-50/80 transition-colors"
                       >
                         <td className="p-4 font-semibold text-gray-900">{item.productName}</td>
-                        <td className={`p-4 font-bold ${scanType === 'purchase' ? 'text-emerald-600' : 'text-blue-600'}`}>
-                          {scanType === 'purchase' ? `+${item.quantity}` : `-${item.quantity}`} {item.unit}
+                        <td className={`p-4 font-bold ${isPurchaseResult ? 'text-emerald-600' : 'text-blue-600'}`}>
+                          {isPurchaseResult ? `+${item.quantity}` : `-${item.quantity}`} {item.unit}
                         </td>
                         <td className="p-4 text-sm font-semibold text-gray-700">₹{item.price.toFixed(2)}</td>
                         <td className="p-4 text-sm font-bold text-gray-900 text-right">₹{lineTotal.toFixed(2)}</td>

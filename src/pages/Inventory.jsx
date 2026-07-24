@@ -1,12 +1,14 @@
 import { useState, useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useInventory } from '../context/InventoryContext';
-import { Search, Filter, ArrowUpDown, MoreVertical, X, Package, Clock, ShoppingCart, Info, Tag, ArrowRight } from 'lucide-react';
+import { useInvoices } from '../context/InvoiceContext';
+import { Search, Filter, ArrowUpDown, MoreVertical, X, Package, ShoppingCart, Info, Tag, ArrowRight, RotateCcw } from 'lucide-react';
 import { format } from 'date-fns';
 import { Link } from 'react-router-dom';
 
 export default function Inventory() {
   const { inventory } = useInventory();
+  const { invoiceHistory, undoInvoice } = useInvoices();
   
   const [searchTerm, setSearchTerm] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('All');
@@ -48,6 +50,26 @@ export default function Inventory() {
     }));
   };
 
+  const handleUndoScan = (invoiceNumber = null) => {
+    let undone = null;
+    if (invoiceNumber) {
+      const match = invoiceHistory.find(inv => inv.invoiceNumber === invoiceNumber);
+      if (match) {
+        undone = undoInvoice(match.id);
+      }
+    } else {
+      undone = undoInvoice(); // undo latest
+    }
+
+    if (undone && selectedProduct) {
+      // Refresh selected product view
+      const updatedItem = inventory.find(i => i.id === selectedProduct.id);
+      setSelectedProduct(updatedItem || null);
+    }
+  };
+
+  const lastInvoice = invoiceHistory.length > 0 ? invoiceHistory[0] : null;
+
   const getStatusBadge = (status) => {
     switch (status) {
       case 'Healthy Stock': return <span className="px-2.5 py-1 text-xs font-semibold bg-emerald-100 text-emerald-700 rounded-full border border-emerald-200">Healthy Stock</span>;
@@ -66,8 +88,19 @@ export default function Inventory() {
           <p className="text-gray-500 mt-1">Stock levels automatically updated via GST invoices.</p>
         </div>
         
-        <div className="flex items-center gap-3 w-full sm:w-auto">
-          <div className="relative flex-1 sm:w-64">
+        <div className="flex flex-wrap items-center gap-3 w-full sm:w-auto">
+          {lastInvoice && (
+            <button
+              onClick={() => handleUndoScan()}
+              className="bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 px-4 py-2 rounded-xl text-xs font-bold transition-colors flex items-center gap-1.5 shadow-sm"
+              title="Undo last scanned GST invoice"
+            >
+              <RotateCcw size={14} className="text-amber-600" />
+              Undo Last Scan (#{lastInvoice.invoiceNumber})
+            </button>
+          )}
+
+          <div className="relative flex-1 sm:w-56">
             <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
             <input 
               type="text" 
@@ -98,7 +131,7 @@ export default function Inventory() {
             <div className="w-16 h-16 bg-gray-100 text-gray-400 rounded-full flex items-center justify-center mb-4">
               <Package size={32} />
             </div>
-            <h3 className="text-xl font-bold text-gray-900 mb-1">No Inventory Found</h3>
+            <h3 className="text-xl font-bold text-gray-900 mb-1">No Inventory Available</h3>
             <p className="text-gray-500 text-sm max-w-sm mb-6">
               {searchTerm || categoryFilter !== 'All' 
                 ? 'No items match your filter criteria.' 
@@ -121,7 +154,7 @@ export default function Inventory() {
                     <div className="flex items-center gap-2">Current Stock <ArrowUpDown size={14} /></div>
                   </th>
                   <th className="p-4">Unit</th>
-                  <th className="p-4">Unit Price</th>
+                  <th className="p-4">Unit Price (Incl. GST)</th>
                   <th className="p-4">Status</th>
                   <th className="p-4">Last Updated</th>
                   <th className="p-4 w-10"></th>
@@ -142,7 +175,7 @@ export default function Inventory() {
                       <td className="p-4 text-xs font-medium text-gray-500">{item.category || 'General'}</td>
                       <td className="p-4 font-bold text-gray-900">{item.stock}</td>
                       <td className="p-4 text-sm text-gray-500">{item.unit || 'Units'}</td>
-                      <td className="p-4 text-sm font-semibold text-gray-700">₹{item.price || 150}</td>
+                      <td className="p-4 text-sm font-semibold text-gray-700">₹{(item.price || 150).toFixed(2)}</td>
                       <td className="p-4">{getStatusBadge(item.status)}</td>
                       <td className="p-4 text-xs text-gray-400">{format(new Date(item.lastUpdated), 'dd MMM yyyy, HH:mm')}</td>
                       <td className="p-4 text-gray-400 group-hover:text-emerald-600"><MoreVertical size={16} /></td>
@@ -198,8 +231,8 @@ export default function Inventory() {
                     <p className="text-2xl font-bold text-gray-900">{selectedProduct.stock} <span className="text-sm font-medium text-gray-500">{selectedProduct.unit}</span></p>
                   </div>
                   <div className="bg-gray-50 p-4 rounded-xl border border-gray-100">
-                    <p className="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-1">Unit Price</p>
-                    <p className="text-2xl font-bold text-emerald-600">₹{selectedProduct.price || 150}</p>
+                    <p className="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-1">Unit Rate (Incl. GST)</p>
+                    <p className="text-2xl font-bold text-emerald-600">₹{(selectedProduct.price || 150).toFixed(2)}</p>
                   </div>
                 </div>
 
@@ -237,9 +270,18 @@ export default function Inventory() {
                             <p className="text-xs font-bold text-gray-900">Invoice #{ph.invoiceNumber}</p>
                             <p className="text-xs text-gray-500">{ph.partner}</p>
                           </div>
-                          <div className="text-right">
-                            <p className="text-xs font-bold text-emerald-600">+{ph.quantity} {selectedProduct.unit}</p>
-                            <p className="text-[10px] text-gray-400">{format(new Date(ph.date), 'dd MMM, HH:mm')}</p>
+                          <div className="flex items-center gap-3">
+                            <div className="text-right">
+                              <p className="text-xs font-bold text-emerald-600">+{ph.quantity} {selectedProduct.unit}</p>
+                              <p className="text-[10px] text-gray-400">{format(new Date(ph.date), 'dd MMM, HH:mm')}</p>
+                            </div>
+                            <button
+                              onClick={() => handleUndoScan(ph.invoiceNumber)}
+                              className="p-1.5 bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 rounded-lg text-xs transition-colors"
+                              title="Undo this purchase scan"
+                            >
+                              <RotateCcw size={12} />
+                            </button>
                           </div>
                         </div>
                       ))}
@@ -265,9 +307,18 @@ export default function Inventory() {
                             <p className="text-xs font-bold text-gray-900">Invoice #{sh.invoiceNumber}</p>
                             <p className="text-xs text-gray-500">{sh.partner}</p>
                           </div>
-                          <div className="text-right">
-                            <p className="text-xs font-bold text-blue-600">-{sh.quantity} {selectedProduct.unit}</p>
-                            <p className="text-[10px] text-gray-400">{format(new Date(sh.date), 'dd MMM, HH:mm')}</p>
+                          <div className="flex items-center gap-3">
+                            <div className="text-right">
+                              <p className="text-xs font-bold text-blue-600">-{sh.quantity} {selectedProduct.unit}</p>
+                              <p className="text-[10px] text-gray-400">{format(new Date(sh.date), 'dd MMM, HH:mm')}</p>
+                            </div>
+                            <button
+                              onClick={() => handleUndoScan(sh.invoiceNumber)}
+                              className="p-1.5 bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 rounded-lg text-xs transition-colors"
+                              title="Undo this sales scan"
+                            >
+                              <RotateCcw size={12} />
+                            </button>
                           </div>
                         </div>
                       ))}

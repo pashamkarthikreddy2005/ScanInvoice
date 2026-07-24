@@ -66,9 +66,13 @@ export const InvoiceProvider = ({ children }) => {
 
     if (!targetInvoice) return false;
 
-    // Revert inventory stock if inventory context is available
+    // Revert inventory stock and clean up matching item history records
     if (revertInventoryChanges) {
-      revertInventoryChanges(targetInvoice.items, targetInvoice.scanType || 'purchase');
+      revertInventoryChanges(
+        targetInvoice.items,
+        targetInvoice.scanType || 'purchase',
+        targetInvoice.invoiceNumber
+      );
     }
 
     // Remove from invoice history

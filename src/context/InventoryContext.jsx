@@ -21,9 +21,6 @@ export const InventoryProvider = ({ children }) => {
 
   /**
    * Update Inventory from Scanned Invoice (Purchase or Sales)
-   * @param {Array} extractedProducts - list of items extracted from invoice
-   * @param {Object} invoiceMeta - supplier/customer name, invoice number, etc.
-   * @param {String} scanType - 'purchase' (add stock) or 'sales' (deduct stock)
    */
   const updateInventory = (extractedProducts, invoiceMeta, scanType = 'purchase') => {
     const isPurchase = scanType === 'purchase';
@@ -68,7 +65,6 @@ export const InventoryProvider = ({ children }) => {
         } else {
           // New product
           const initialStock = isPurchase ? pQty : 0;
-          const historyKey = isPurchase ? 'purchaseHistory' : 'salesHistory';
 
           newInventory.push({
             id: Date.now().toString() + Math.random().toString(36).substr(2, 4),
@@ -102,49 +98,65 @@ export const InventoryProvider = ({ children }) => {
     });
 
     addNotification({
-      title: isPurchase ? 'Purchase Inventory Updated' : 'Sales Deduction Updated',
-      message: `${extractedProducts.length} items processed from ${isPurchase ? 'Purchase' : 'Sales'} Invoice #${invoiceMeta.invoiceNumber}.`,
+      title: isPurchase ? 'Purchase Stock Added' : 'Sales Stock Deducted',
+      message: `${extractedProducts.length} items updated from ${isPurchase ? 'Purchase' : 'Sales'} Invoice #${invoiceMeta.invoiceNumber}.`,
       type: 'success'
     });
   };
 
   /**
-   * Revert (Undo) stock changes made by a specific invoice
+   * Revert (Undo) stock changes and remove invoice records from inventory items
    */
-  const revertInventoryChanges = (items, scanType) => {
+  const revertInventoryChanges = (items, scanType, invoiceNumber = null) => {
     const isPurchase = scanType === 'purchase';
 
     setInventory(prev => {
-      let updated = [...prev];
+      let updated = [];
 
-      items.forEach(product => {
-        const pName = (product.productName || product.product || product.name || '').trim();
-        const pQty = Number(product.quantity) || 0;
+      prev.forEach(item => {
+        // Find if this item was part of the undone invoice
+        const matchedProduct = (items || []).find(
+          p => (p.productName || p.product || p.name || '').trim().toLowerCase() === item.name.toLowerCase()
+        );
 
-        const index = updated.findIndex(item => item.name.toLowerCase() === pName.toLowerCase());
-
-        if (index !== -1) {
-          const currentItem = updated[index];
-          // If it was a purchase, undoing it subtracts stock. If sales, undoing it adds stock back.
+        if (matchedProduct) {
+          const pQty = Number(matchedProduct.quantity) || 0;
+          // Undo purchase: subtract stock; Undo sales: add stock back
           const stockDelta = isPurchase ? -pQty : pQty;
-          const newStock = Math.max(0, currentItem.stock + stockDelta);
+          const newStock = Math.max(0, item.stock + stockDelta);
 
-          updated[index] = {
-            ...currentItem,
+          // Clean up purchase/sales history records matching invoiceNumber
+          const updatedPurchaseHistory = (item.purchaseHistory || []).filter(
+            ph => !invoiceNumber || String(ph.invoiceNumber) !== String(invoiceNumber)
+          );
+          const updatedSalesHistory = (item.salesHistory || []).filter(
+            sh => !invoiceNumber || String(sh.invoiceNumber) !== String(invoiceNumber)
+          );
+
+          // If stock drops to 0 AND it has no other history, remove product from list entirely
+          if (newStock === 0 && updatedPurchaseHistory.length === 0 && updatedSalesHistory.length === 0) {
+            return; // don't push to updated
+          }
+
+          updated.push({
+            ...item,
             stock: newStock,
             status: getStatus(newStock),
+            purchaseHistory: updatedPurchaseHistory,
+            salesHistory: updatedSalesHistory,
             lastUpdated: new Date().toISOString()
-          };
+          });
+        } else {
+          updated.push(item);
         }
       });
 
-      // Optionally filter out items that have 0 stock and no remaining transaction history
       return updated;
     });
 
     addNotification({
-      title: 'Invoice Undone',
-      message: `Reverted stock changes for ${items.length} items.`,
+      title: 'Stock Changes Reverted',
+      message: `Reverted stock additions/deductions for ${items ? items.length : 0} items.`,
       type: 'warning'
     });
   };
